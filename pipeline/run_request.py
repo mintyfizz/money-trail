@@ -23,9 +23,14 @@ FIELDS = {"kind", "year", "source", "snapshot_tag", "source_name", "deleted_keys
 
 
 def validate(request: dict) -> dict:
+    if not isinstance(request, dict):
+        raise ValueError("request must be a JSON object")
     unknown = set(request) - FIELDS
     if unknown:
         raise ValueError(f"Unknown request fields {sorted(unknown)}")
+    for field in ("snapshot_tag", "source_name", "deleted_keys_tag"):
+        if field in request and not isinstance(request[field], str):
+            raise ValueError(f"{field} must be a string")
     kind, year, mode = request.get("kind"), request.get("year"), request.get("source")
     if kind not in ("contracts", "assistance"):
         raise ValueError("kind must be contracts or assistance")

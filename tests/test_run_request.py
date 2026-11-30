@@ -31,6 +31,29 @@ class RunRequestTests(unittest.TestCase):
             with self.subTest(request=request), self.assertRaises(ValueError):
                 validate(request)
 
+    def test_malformed_requests_are_refused_with_a_clear_error(self):
+        # Wrong JSON shapes and non-string tags must fail validation, not crash with a TypeError.
+        bad = [
+            ["kind", "contracts"],
+            "contracts",
+            {"kind": "contracts", "year": 2025, "source": "rebuild", "snapshot_tag": 7,
+             "source_name": "FY2025_All_Contracts_Full_20261106.zip"},
+            {"kind": "contracts", "year": 2025, "source": "rebuild", "snapshot_tag": "t",
+             "source_name": ["FY2025_All_Contracts_Full_20261106.zip"]},
+            {"kind": "contracts", "year": 2025, "source": "refresh", "deleted_keys_tag": 5},
+        ]
+        for request in bad:
+            with self.subTest(request=request), self.assertRaises(ValueError):
+                validate(request)
+
+    def test_contracts_may_carry_deleted_keys_tag(self):
+        r = validate({"kind": "contracts", "year": 2025, "source": "rebuild",
+                      "snapshot_tag": "build-fy2025-contracts-2026-11-06-47b4a4d",
+                      "source_name": "FY2025_All_Contracts_Full_20261106.zip",
+                      "deleted_keys_tag": "build-delta-contracts-2026-11-06-47b4a4d"})
+        self.assertEqual(r["deleted_keys_tag"], "build-delta-contracts-2026-11-06-47b4a4d")
+        self.assertEqual(validate({"kind": "contracts", "year": 2025, "source": "refresh"})["deleted_keys_tag"], "")
+
 
 if __name__ == "__main__":
     unittest.main()
