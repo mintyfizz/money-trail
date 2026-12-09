@@ -318,6 +318,22 @@ class BuildTests(unittest.TestCase):
         self.assertEqual(result["places"]["CA"]["net_change_cents"], -1000)
         self.assertIn("place of performance only", result["scope"])
 
+    def test_diff_refuses_duplicate_keys_on_either_side(self):
+        clean = self.summary_of([row("U1", "100.00")])
+        dupes = self.summary_of([row("U1", "100.00"), row("U1", "100.00")])
+        with self.assertRaisesRegex(ValueError, "old_raw has 1 duplicate transaction keys"):
+            changes.diff_snapshots(dupes, clean)
+        with self.assertRaisesRegex(ValueError, "new_raw has 1 duplicate transaction keys"):
+            changes.diff_snapshots(clean, dupes)
+
+    def test_diff_refuses_rows_without_amount_on_either_side(self):
+        clean = self.summary_of([row("N1", "100.00"), row("N2", "5.00")])
+        blank = self.summary_of([row("N1", "100.00"), row("N2", "")])
+        with self.assertRaisesRegex(ValueError, "old_raw has 1 rows without an amount"):
+            changes.diff_snapshots(blank, clean)
+        with self.assertRaisesRegex(ValueError, "new_raw has 1 rows without an amount"):
+            changes.diff_snapshots(clean, blank)
+
     def test_delta_rows_other_than_deletions_need_amounts(self):
         delta_zip = self.root / "badDelta.zip"
         write_zip(delta_zip, {"d.csv": [{**row("N1", ""), "correction_delete_ind": ""}]}, delta=True)
