@@ -16,6 +16,7 @@ from datetime import datetime, timezone
 import json
 from pathlib import Path
 import time
+import urllib.error
 import urllib.request
 
 from pipeline.gold import STATES
@@ -31,7 +32,19 @@ def fiscal_window(year: int) -> dict:
     return {"start_date": f"{year - 1}-10-01", "end_date": f"{year}-09-30", "date_type": "action_date"}
 
 
+# The only 4xx answers worth repeating unchanged: request timeout, too early, too many requests.
+RETRYABLE_4XX = {408, 425, 429}
+
+
+def is_permanent(error: Exception) -> bool:
+    """True when the server rejected the request itself, so sending it again cannot succeed."""
+    return (isinstance(error, urllib.error.HTTPError) and 400 <= error.code < 500
+            and error.code not in RETRYABLE_4XX)
+
+
 def post(url: str, body: dict, attempts: int = 4) -> dict:
+    """POST JSON and return the parsed answer. Server and network errors are retried with growing
+    pauses; a rejected request (such as HTTP 400) is raised at once."""
     data = json.dumps(body).encode()
     for attempt in range(attempts):
         try:
@@ -41,8 +54,8 @@ def post(url: str, body: dict, attempts: int = 4) -> dict:
                 # parse_float=Decimal keeps the API's dollar amounts exact; a float would already have
                 # lost precision before any conversion to cents.
                 return json.loads(response.read(), parse_float=Decimal)
-        except Exception:
-            if attempt == attempts - 1:
+        except Exception as error:
+            if is_permanent(error) or attempt == attempts - 1:
                 raise
             time.sleep(5 * 3 ** attempt)
     raise RuntimeError("unreachable")
@@ -129,11 +142,11 @@ CATEGORY = "https://api.usaspending.gov/api/v2/search/spending_by_category/award
 
 
 def official_by_agency(year: int, codes: list[str] | None = None, max_pages: int = 20) -> dict:
-    if codes is not None and not codes:
-        raise ValueError("No award type codes given; refusing to default to contracts")
     """Published totals by awarding agency for the given codes (default: contracts A-D), place of
     performance in the 50 states and DC: the same 51 places the state comparison uses. Every page
     is read, so no agency is cut off by the page size."""
+    if codes is not None and not codes:
+        raise ValueError("No award type codes given; refusing to default to contracts")
     places = [{"country": "USA", "state": code} for code in sorted(STATES)]
     totals = {}
     for page in range(1, max_pages + 1):
