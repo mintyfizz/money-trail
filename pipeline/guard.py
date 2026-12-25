@@ -69,6 +69,11 @@ def write_arrow_parquet(table, path: str | Path, reserve_gib: float = 8) -> int:
     return Path(path).stat().st_size
 
 
+def sql_literal(value: str | Path) -> str:
+    """A single-quoted SQL string literal, so a path or value containing `'` cannot end the string early."""
+    return "'" + str(value).replace("'", "''") + "'"
+
+
 MIN_SPILL = 256 * 1024 ** 2
 MAX_SPILL = 2 * GIB
 
@@ -88,7 +93,7 @@ def duckdb_connect(temp_dir: str | Path, reserve_gib: float = 8):
     temp_dir.mkdir(parents=True, exist_ok=True)
     allowance = spill_allowance(temp_dir, reserve_gib)
     con = duckdb.connect()
-    con.execute(f"SET temp_directory = '{temp_dir}'")
+    con.execute(f"SET temp_directory = {sql_literal(temp_dir)}")
     con.execute(f"SET max_temp_directory_size = '{allowance}B'")
     return con
 

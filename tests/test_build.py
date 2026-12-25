@@ -310,6 +310,25 @@ class BuildTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 guard.spill_allowance(self.root, 8)
 
+    def test_sql_literal_escapes_quotes(self):
+        from pipeline import guard
+        self.assertEqual(guard.sql_literal("plain"), "'plain'")
+        self.assertEqual(guard.sql_literal(Path("/data/o'brien")), "'/data/o''brien'")
+
+    def test_paths_with_apostrophes_reach_duckdb_intact(self):
+        import pyarrow as pa, pyarrow.parquet as pq
+        base = self.root / "o'brien's data"
+        silver.extract(self.zip, base / "silver", block_mib=1)
+        deleted = base / "deleted.parquet"
+        pq.write_table(pa.table({"contract_transaction_unique_key": ["T2"]}), deleted)
+        # DuckDB's spill directory defaults to a sibling of the silver folder, so it is quoted too.
+        result = gold.summarise(base / "silver", 2025, "2026-11-06", self.zip.name, deleted_keys=deleted)
+        expected = gold.summarise(self.root / "silver", 2025, "2026-11-06", self.zip.name)
+        self.assertEqual(result["national"]["amount_cents"], expected["national"]["amount_cents"])
+        self.assertEqual(result["deleted_key_matches"]["rows"], 1)
+        diff = changes.diff_snapshots(self.root / "silver", base / "silver")
+        self.assertEqual(diff["totals"]["unchanged"], 9)
+
     def test_same_place_correction_counts_once(self):
         old = self.summary_of([row("C9", "100.00", state="CA")])
         new = self.summary_of([row("C9", "90.00", state="CA")])

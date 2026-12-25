@@ -17,11 +17,11 @@ import json
 from pathlib import Path
 
 from pipeline.gold import STATES, cents, sql_list
-from pipeline.guard import duckdb_connect, write_arrow_parquet
+from pipeline.guard import duckdb_connect, sql_literal, write_arrow_parquet
 
 
 def _view(con, name: str, directory: str | Path) -> None:
-    con.execute(f"CREATE VIEW {name} AS SELECT * FROM read_parquet('{Path(directory) / 'part-*.parquet'}')")
+    con.execute(f"CREATE VIEW {name} AS SELECT * FROM read_parquet({sql_literal(Path(directory) / 'part-*.parquet')})")
 
 
 class DeltaQualityError(RuntimeError):

@@ -18,7 +18,7 @@ from pathlib import Path
 
 import duckdb
 
-from pipeline.guard import duckdb_connect, write_arrow_parquet
+from pipeline.guard import duckdb_connect, sql_literal, write_arrow_parquet
 from pipeline.kinds import (FREELY_ASSOCIATED, KINDS, STATE_FIPS, Kind, UnmappedCodeError,
                             load_categories)
 
@@ -48,7 +48,7 @@ assert set(FREELY_ASSOCIATED) == set(FREELY_ASSOCIATED_NAMES)
 
 
 def sql_list(values) -> str:
-    return ", ".join("'" + str(v).replace("'", "''") + "'" for v in values)
+    return ", ".join(sql_literal(v) for v in values)
 
 
 def sql_map(expr: str, mapping: dict, default: str = "NULL") -> str:
@@ -77,11 +77,11 @@ def connect(silver_dir: str | Path, deleted_keys: str | Path | None = None,
     con.execute("SET preserve_insertion_order = false")
     pattern = str(Path(silver_dir) / "part-*.parquet")
     if deleted_keys:
-        con.execute(f"CREATE TABLE deleted AS SELECT DISTINCT {kind.key} AS k FROM read_parquet('{deleted_keys}')")
+        con.execute(f"CREATE TABLE deleted AS SELECT DISTINCT {kind.key} AS k FROM read_parquet({sql_literal(deleted_keys)})")
     else:
         con.execute("CREATE TABLE deleted (k VARCHAR)")
     # union_by_name: a column some members lack (an optional one) reads as NULL there, never as zero.
-    con.execute(f"CREATE VIEW source AS SELECT * FROM read_parquet('{pattern}', union_by_name = true)")
+    con.execute(f"CREATE VIEW source AS SELECT * FROM read_parquet({sql_literal(pattern)}, union_by_name = true)")
     present = {r[0] for r in con.execute("DESCRIBE source").fetchall()}
 
     codes = categories["codes"][kind.name]
